@@ -670,6 +670,53 @@ function KasirApp() {
     }
   }, [accountUserId, loadAccountData]);
   useEffect(()=>{if(!accountUserId||!data)return;try{const key='kasir:item-route:'+accountUserId;if(screen?.name==='item-form')sessionStorage.setItem(key,JSON.stringify({itemId:screen.item?.id||null,defaultJenis:screen.defaultJenis||'barang'}));else if(screen?.name!=='pin-gate')sessionStorage.removeItem(key);}catch(e){}},[accountUserId,data,screen]);
+
+  // HN82: handoff dari aplikasi Servis/QR ke Kasir.
+  // Format yang didukung:
+  //   ?serviceId=<UUID>
+  //   ?service_id=<UUID>
+  //   ?serviceNumber=<nomor servis>
+  // Kasir tetap mengambil saldo terbaru dari services_kasir_view dan pembayaran
+  // tetap diproses melalui Edge Function kasir-service-payment.
+  const serviceHandoffRef = React.useRef(false);
+  useEffect(() => {
+    if (!accountUserId || !data || serviceHandoffRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const serviceId = (params.get("serviceId") || params.get("service_id") || "").trim();
+    const serviceNumber = (params.get("serviceNumber") || params.get("service_number") || "").trim();
+    if (!serviceId && !serviceNumber) return;
+
+    serviceHandoffRef.current = true;
+    (async () => {
+      try {
+        let targetId = serviceId;
+        if (!targetId && serviceNumber) {
+          const { data: row, error } = await sbServis
+            .from("services_kasir_view")
+            .select("id,service_number")
+            .eq("service_number", serviceNumber)
+            .single();
+          if (error) throw error;
+          targetId = row?.id || "";
+        }
+        if (!targetId) throw new Error("Data servis tidak ditemukan.");
+
+        screenStackRef.current = [null];
+        setTab("pos");
+        setScreen({ name: "servis-hp-detail", trxId: targetId });
+
+        // Hapus parameter agar refresh tidak membuka transaksi yang sama lagi.
+        const clean = new URL(window.location.href);
+        ["serviceId","service_id","serviceNumber","service_number"].forEach(k => clean.searchParams.delete(k));
+        window.history.replaceState({ screen: { name: "servis-hp-detail", trxId: targetId }, tab: "pos" }, "", clean.pathname + clean.search + clean.hash);
+        notify("Data servis dibuka dari Pengambilan HP");
+      } catch (e) {
+        serviceHandoffRef.current = false;
+        notify(e?.message || "Gagal membuka data servis");
+      }
+    })();
+  }, [accountUserId, data]);
+
   const skipPushRef = React.useRef(false);
   const historyInitRef = React.useRef(false);
   useEffect(() => {
