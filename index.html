@@ -760,9 +760,8 @@ function KasirApp() {
     historyInitRef.current = false;
   };
 
-  // HN82 - Scanner USB global.
-  // Scanner keyboard-wedge dapat dipakai langsung dari Beranda tanpa membuka menu Transaksi.
-  // Input biasa/textarea/select tidak dicegat supaya mengetik manual tetap aman.
+  // HN82 - Scanner USB global: scan dari halaman mana pun membuka DETAIL ITEM.
+  // Tidak otomatis menambahkan barang ke transaksi.
   const usbScanBufferRef = React.useRef("");
   const usbScanLastRef = React.useRef(0);
   useEffect(() => {
@@ -790,57 +789,18 @@ function KasirApp() {
           notify(`Barcode "${code}" tidak ditemukan`);
           return;
         }
-        if (item.aktif === false) {
-          notify(`${item.nama} tidak aktif`);
-          return;
-        }
 
-        const existingQty = cart.filter(c => c.barang_id === item.id)
-          .reduce((sum, c) => sum + Number(c.qty || 0), 0);
-        if (item.jenis === "barang" && item.stok != null &&
-            (Number(item.stok) <= 0 || existingQty >= Number(item.stok))) {
-          notify(`Stok ${item.nama} sudah habis`);
-          return;
-        }
-
-        const selectedPelanggan = (data.pelanggan || []).find(p => p.id === cartMeta.pelanggan_id);
-        const mode = selectedPelanggan?.tipe === "tuser" &&
-          item.harga_grosir && item.harga_grosir !== item.harga_eceran ? "grosir" : "eceran";
-
-        setCart(prev => {
-          const idx = prev.findIndex(c => c.barang_id === item.id && c.mode === mode);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = { ...next[idx], qty: Number(next[idx].qty || 0) + 1 };
-            return next;
-          }
-          return [...prev, {
-            barang_id: item.id, nama: item.nama, satuan: item.satuan, jenis: item.jenis,
-            harga_eceran: item.harga_eceran,
-            harga_grosir: item.harga_grosir || item.harga_eceran,
-            harga_pasang: item.harga_pasang || 0,
-            garansi_hari: item.garansi_hari || "",
-            harga_pasang2: item.harga_pasang2 || 0,
-            garansi_hari2: item.garansi_hari2 || "",
-            mode, qty: 1
-          }];
-        });
-
-        // Langsung tampilkan halaman transaksi dan info barang yang baru discan.
-        screenStackRef.current = [];
-        setScreen(null);
-        setTab("pos");
-        notify(`${item.nama} ditambahkan`);
+        screenStackRef.current = [null];
+        setScreen({ name: "item-scan-detail", itemId: item.id });
+        notify(`${item.nama} ditemukan`);
         e.preventDefault();
         return;
       }
-
       if (e.key.length === 1) usbScanBufferRef.current += e.key;
     };
-
     window.addEventListener("keydown", onUsbScannerKey, true);
     return () => window.removeEventListener("keydown", onUsbScannerKey, true);
-  }, [session?.user?.id, data, cart, cartMeta.pelanggan_id]);
+  }, [session?.user?.id, data]);
 
   if (session === void 0) {
     return /* @__PURE__ */ React.createElement("div", { className: "h-full w-full flex items-center justify-center", style: { background: BRAND.cream } }, /* @__PURE__ */ React.createElement("div", { className: "text-center" }, /* @__PURE__ */ React.createElement("div", { className: "w-10 h-10 border-4 border-stone-200 rounded-full animate-spin mx-auto mb-3", style: { borderTopColor: BRAND.bg } }), /* @__PURE__ */ React.createElement("p", { className: "text-stone-400 text-sm" }, "Memuat...")));
@@ -967,6 +927,7 @@ function KasirApp() {
 }
 function ScreenRouter({ screen, ctx }) {
   const back = () => ctx.goBackScreen();
+  if (screen.name === "item-scan-detail") return /* @__PURE__ */ React.createElement(ItemScanDetailScreen, { ctx, onBack: back, itemId: screen.itemId });
   if (screen.name === "item-list") return /* @__PURE__ */ React.createElement(ItemListScreen, { ctx, onBack: back, pickMode: screen.pickMode });
   if (screen.name === "stok-menipis") return /* @__PURE__ */ React.createElement(StokMenipisScreen, { ctx, onBack: back });
   if (screen.name === "item-form") return /* @__PURE__ */ React.createElement(ItemFormScreen, { ctx, onBack: back, item: screen.item, defaultJenis: screen.defaultJenis });
@@ -1334,6 +1295,101 @@ function readItemDraft(key) { try { const v=JSON.parse(localStorage.getItem(key)
 function draftPhotoStore(action,key,file) {
  return new Promise((resolve,reject)=>{const open=indexedDB.open('hn82-item-drafts',1);open.onupgradeneeded=()=>open.result.createObjectStore('photos');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result;const tx=db.transaction('photos',action==='get'?'readonly':'readwrite');const store=tx.objectStore('photos');const req=action==='get'?store.get(key):action==='put'?store.put(file,key):store.delete(key);let result;req.onsuccess=()=>{result=req.result;};tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error||Error('Draf foto gagal disimpan'));};};});
 }
+
+function ItemScanDetailScreen({ ctx, onBack, itemId }) {
+  const item = (ctx.data.barang || []).find(v => String(v.id) === String(itemId));
+  if (!item) return React.createElement(Page, { title: "Detail Item", onBack },
+    React.createElement("div", { className: "bg-white rounded-2xl p-5 text-center text-stone-500" }, "Item tidak ditemukan.")
+  );
+
+  const addToTransaction = () => {
+    if (item.aktif === false) return ctx.notify("Item ini tidak aktif");
+    const selectedPelanggan = (ctx.data.pelanggan || []).find(p => p.id === ctx.cartMeta.pelanggan_id);
+    const mode = selectedPelanggan?.tipe === "tuser" && item.harga_grosir && item.harga_grosir !== item.harga_eceran ? "grosir" : "eceran";
+    const existingQty = ctx.cart.filter(c => c.barang_id === item.id).reduce((sum,c)=>sum+Number(c.qty||0),0);
+    if (item.jenis === "barang" && item.stok != null && (Number(item.stok) <= 0 || existingQty >= Number(item.stok))) {
+      return ctx.notify(`Stok ${item.nama} sudah habis`);
+    }
+    ctx.setCart(prev => {
+      const pos = prev.findIndex(c => c.barang_id === item.id && c.mode === mode);
+      if (pos >= 0) {
+        const next=[...prev]; next[pos]={...next[pos],qty:Number(next[pos].qty||0)+1}; return next;
+      }
+      return [...prev,{
+        barang_id:item.id,nama:item.nama,satuan:item.satuan,jenis:item.jenis,
+        harga_eceran:item.harga_eceran,harga_grosir:item.harga_grosir||item.harga_eceran,
+        harga_pasang:item.harga_pasang||0,garansi_hari:item.garansi_hari||"",
+        harga_pasang2:item.harga_pasang2||0,garansi_hari2:item.garansi_hari2||"",
+        mode,qty:1
+      }];
+    });
+    ctx.notify(`${item.nama} dimasukkan ke transaksi`);
+    ctx.goBackScreen();
+    ctx.setTab("pos");
+  };
+
+  const info = [
+    ["Barcode / Kode", item.barcode || "-"],
+    ["Jenis", item.jenis === "barang" ? "Barang" : "Layanan / Jasa"],
+    ["Stok", item.jenis === "barang" ? `${item.stok ?? 0} ${item.satuan || "pcs"}` : "-"],
+    ["Lokasi Rak", item.lokasi_rak || "-"],
+    ["No. Slot", item.lokasi_slot || "-"],
+    ["Keterangan Lokasi", item.lokasi_keterangan || "-"],
+  ];
+
+  const price = [
+    ["Harga Modal / Beli", rupiah(item.harga_beli || 0)],
+    ["Harga Eceran", rupiah(item.harga_eceran || 0)],
+    ["Harga Grosir", rupiah(item.harga_grosir || item.harga_eceran || 0)],
+    ["Harga Pasang 1", rupiah(item.harga_pasang || 0)],
+    ["Garansi Pasang 1", item.garansi_hari ? `${item.garansi_hari} hari` : "-"],
+    ["Harga Pasang 2", rupiah(item.harga_pasang2 || 0)],
+    ["Garansi Pasang 2", item.garansi_hari2 ? `${item.garansi_hari2} hari` : "-"],
+  ];
+
+  return React.createElement(Page, { title: "Detail Item", onBack },
+    React.createElement("div", { className: "space-y-4 pb-24" },
+      React.createElement("div", { className: "bg-white rounded-2xl border border-stone-200 overflow-hidden" },
+        item.gambar
+          ? React.createElement("div",{className:"bg-stone-100 flex items-center justify-center p-4"},
+              React.createElement("img",{src:item.gambar,alt:item.nama,className:"max-h-72 w-auto object-contain rounded-xl"}))
+          : React.createElement("div",{className:"h-40 bg-stone-100 flex items-center justify-center text-stone-400 font-semibold"},"Belum ada foto"),
+        React.createElement("div",{className:"p-5"},
+          React.createElement("div",{className:"flex items-start justify-between gap-3"},
+            React.createElement("div",null,
+              React.createElement("p",{className:"text-xs font-bold uppercase tracking-wider text-stone-400"},"ITEM HASIL SCAN"),
+              React.createElement("h2",{className:"text-xl font-extrabold text-stone-900 mt-1"},item.nama),
+              React.createElement("p",{className:"text-sm text-stone-500 mt-1"},item.barcode ? `#${item.barcode}` : "Tanpa barcode")
+            ),
+            React.createElement("span",{className:`px-3 py-1 rounded-full text-xs font-bold ${item.aktif===false?"bg-rose-100 text-rose-700":"bg-emerald-100 text-emerald-700"}`},item.aktif===false?"NONAKTIF":"AKTIF")
+          )
+        )
+      ),
+      React.createElement("div",{className:"grid md:grid-cols-2 gap-4"},
+        React.createElement("div",{className:"bg-white rounded-2xl border border-stone-200 p-5"},
+          React.createElement("h3",{className:"font-bold text-stone-900 mb-3"},"Informasi Item"),
+          ...info.map(([label,value])=>React.createElement("div",{key:label,className:"flex justify-between gap-4 py-2.5 border-b border-stone-100 last:border-0"},
+            React.createElement("span",{className:"text-sm text-stone-500"},label),
+            React.createElement("span",{className:"text-sm font-semibold text-stone-900 text-right"},String(value))
+          ))
+        ),
+        React.createElement("div",{className:"bg-white rounded-2xl border border-stone-200 p-5"},
+          React.createElement("h3",{className:"font-bold text-stone-900 mb-3"},"Harga & Garansi"),
+          ...price.map(([label,value],n)=>React.createElement("div",{key:label,className:"flex justify-between gap-4 py-2.5 border-b border-stone-100 last:border-0"},
+            React.createElement("span",{className:"text-sm text-stone-500"},label),
+            React.createElement("span",{className:`text-sm font-bold text-right ${n===1?"text-blue-700":"text-stone-900"}`},String(value))
+          ))
+        )
+      ),
+      React.createElement("div",{className:"flex flex-wrap gap-2"},
+        React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[190px] rounded-xl px-4 py-3 font-bold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
+        React.createElement("button",{onClick:()=>ctx.pushScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-xl border border-stone-300 bg-white px-4 py-3 font-bold text-stone-700"},"Edit Item"),
+        React.createElement("button",{onClick:onBack,className:"rounded-xl border border-stone-300 bg-white px-4 py-3 font-bold text-stone-700"},"Tutup")
+      )
+    )
+  );
+}
+
 function ItemFormScreen({ ctx, onBack, item, defaultJenis }) {
   const { update, notify, setItemUnlocked, data } = ctx;
   const draftKey='kasir:item-draft:'+ctx.userId+':'+(item?.id||('new-'+(defaultJenis||'barang')));
