@@ -1347,14 +1347,14 @@ function ItemScanDetailScreen({ ctx, onBack, itemId }) {
     ),
     React.createElement("div",{className:"mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3"},
       priceCard("Harga Modal / Beli",rupiah(item.harga_beli||0)),
-      priceCard("Harga Eceran",rupiah(item.harga_eceran||0)),
       priceCard("Harga Grosir",rupiah(item.harga_grosir||item.harga_eceran||0)),
+      priceCard("Harga Eceran",rupiah(item.harga_eceran||0)),
       priceCard("Harga Pasang 1",rupiah(item.harga_pasang||0),item.garansi_hari?`Garansi ${item.garansi_hari} hari`:"Garansi -"),
       priceCard("Harga Pasang 2",rupiah(item.harga_pasang2||0),item.garansi_hari2?`Garansi ${item.garansi_hari2} hari`:"Garansi -")
     ),
     React.createElement("div",{className:"mt-5 flex flex-wrap gap-3"},
       React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[220px] rounded-2xl px-5 py-4 text-base font-extrabold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
-      React.createElement("button",{onClick:()=>ctx.pushScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Edit Item"),
+      React.createElement("button",{onClick:()=>ctx.setScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Edit Item"),
       React.createElement("button",{onClick:onBack,className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Tutup")
     )
   );
