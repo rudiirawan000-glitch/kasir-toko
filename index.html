@@ -1298,7 +1298,8 @@ function draftPhotoStore(action,key,file) {
 
 function ItemScanDetailScreen({ ctx, onBack, itemId }) {
   const item = (ctx.data.barang || []).find(v => String(v.id) === String(itemId));
-  if (!item) return React.createElement(Page, { title: "Detail Item", onBack },
+  if (!item) return React.createElement("div", { className: "p-4" },
+    React.createElement("button", { onClick:onBack, className:"mb-4 rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold" }, "← Kembali"),
     React.createElement("div", { className: "bg-white rounded-2xl p-5 text-center text-stone-500" }, "Item tidak ditemukan.")
   );
 
@@ -1347,7 +1348,11 @@ function ItemScanDetailScreen({ ctx, onBack, itemId }) {
     ["Garansi Pasang 2", item.garansi_hari2 ? `${item.garansi_hari2} hari` : "-"],
   ];
 
-  return React.createElement(Page, { title: "Detail Item", onBack },
+  return React.createElement("div", { className: "p-4 md:p-6" },
+    React.createElement("div", { className:"flex items-center gap-3 mb-4" },
+      React.createElement("button", { onClick:onBack, className:"rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold" }, "← Kembali"),
+      React.createElement("h1", { className:"text-xl font-extrabold text-stone-900" }, "Detail Item")
+    ),
     React.createElement("div", { className: "space-y-4 pb-24" },
       React.createElement("div", { className: "bg-white rounded-2xl border border-stone-200 overflow-hidden" },
         item.gambar
