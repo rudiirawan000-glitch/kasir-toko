@@ -1298,99 +1298,64 @@ function draftPhotoStore(action,key,file) {
 
 function ItemScanDetailScreen({ ctx, onBack, itemId }) {
   const item = (ctx.data.barang || []).find(v => String(v.id) === String(itemId));
-  if (!item) return React.createElement("div", { className: "p-4" },
-    React.createElement("button", { onClick:onBack, className:"mb-4 rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold" }, "← Kembali"),
-    React.createElement("div", { className: "bg-white rounded-2xl p-5 text-center text-stone-500" }, "Item tidak ditemukan.")
+  if (!item) return React.createElement("div",{className:"p-5"},
+    React.createElement("button",{onClick:onBack,className:"mb-4 rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold"},"← Kembali"),
+    React.createElement("div",{className:"bg-white rounded-2xl p-6 text-center text-stone-500"},"Item tidak ditemukan.")
   );
 
-  const addToTransaction = () => {
-    if (item.aktif === false) return ctx.notify("Item ini tidak aktif");
-    const selectedPelanggan = (ctx.data.pelanggan || []).find(p => p.id === ctx.cartMeta.pelanggan_id);
-    const mode = selectedPelanggan?.tipe === "tuser" && item.harga_grosir && item.harga_grosir !== item.harga_eceran ? "grosir" : "eceran";
-    const existingQty = ctx.cart.filter(c => c.barang_id === item.id).reduce((sum,c)=>sum+Number(c.qty||0),0);
-    if (item.jenis === "barang" && item.stok != null && (Number(item.stok) <= 0 || existingQty >= Number(item.stok))) {
-      return ctx.notify(`Stok ${item.nama} sudah habis`);
-    }
-    ctx.setCart(prev => {
-      const pos = prev.findIndex(c => c.barang_id === item.id && c.mode === mode);
-      if (pos >= 0) {
-        const next=[...prev]; next[pos]={...next[pos],qty:Number(next[pos].qty||0)+1}; return next;
-      }
-      return [...prev,{
-        barang_id:item.id,nama:item.nama,satuan:item.satuan,jenis:item.jenis,
-        harga_eceran:item.harga_eceran,harga_grosir:item.harga_grosir||item.harga_eceran,
-        harga_pasang:item.harga_pasang||0,garansi_hari:item.garansi_hari||"",
-        harga_pasang2:item.harga_pasang2||0,garansi_hari2:item.garansi_hari2||"",
-        mode,qty:1
-      }];
+  const addToTransaction=()=>{
+    if(item.aktif===false)return ctx.notify("Item ini tidak aktif");
+    const selected=(ctx.data.pelanggan||[]).find(p=>p.id===ctx.cartMeta.pelanggan_id);
+    const mode=selected?.tipe==="tuser"&&item.harga_grosir&&item.harga_grosir!==item.harga_eceran?"grosir":"eceran";
+    const existing=ctx.cart.filter(c=>c.barang_id===item.id).reduce((a,c)=>a+Number(c.qty||0),0);
+    if(item.jenis==="barang"&&item.stok!=null&&(Number(item.stok)<=0||existing>=Number(item.stok)))return ctx.notify(`Stok ${item.nama} sudah habis`);
+    ctx.setCart(prev=>{
+      const pos=prev.findIndex(c=>c.barang_id===item.id&&c.mode===mode);
+      if(pos>=0){const next=[...prev];next[pos]={...next[pos],qty:Number(next[pos].qty||0)+1};return next;}
+      return [...prev,{barang_id:item.id,nama:item.nama,satuan:item.satuan,jenis:item.jenis,harga_eceran:item.harga_eceran,harga_grosir:item.harga_grosir||item.harga_eceran,harga_pasang:item.harga_pasang||0,garansi_hari:item.garansi_hari||"",harga_pasang2:item.harga_pasang2||0,garansi_hari2:item.garansi_hari2||"",mode,qty:1}];
     });
     ctx.notify(`${item.nama} dimasukkan ke transaksi`);
-    ctx.goBackScreen();
-    ctx.setTab("pos");
+    ctx.goBackScreen();ctx.setTab("pos");
   };
 
-  const info = [
-    ["Barcode / Kode", item.barcode || "-"],
-    ["Jenis", item.jenis === "barang" ? "Barang" : "Layanan / Jasa"],
-    ["Stok", item.jenis === "barang" ? `${item.stok ?? 0} ${item.satuan || "pcs"}` : "-"],
-    ["Lokasi Rak", item.lokasi_rak || "-"],
-    ["No. Slot", item.lokasi_slot || "-"],
-    ["Keterangan Lokasi", item.lokasi_keterangan || "-"],
-  ];
+  const priceCard=(label,value,sub,extraClass="")=>React.createElement("div",{className:`rounded-2xl border border-stone-200 bg-white p-5 ${extraClass}`},
+    React.createElement("p",{className:"text-xs font-bold uppercase tracking-wider text-stone-400"},label),
+    React.createElement("p",{className:"mt-2 text-2xl font-extrabold text-stone-900"},value),
+    sub?React.createElement("p",{className:"mt-1 text-sm font-semibold text-stone-500"},sub):null
+  );
 
-  const price = [
-    ["Harga Modal / Beli", rupiah(item.harga_beli || 0)],
-    ["Harga Eceran", rupiah(item.harga_eceran || 0)],
-    ["Harga Grosir", rupiah(item.harga_grosir || item.harga_eceran || 0)],
-    ["Harga Pasang 1", rupiah(item.harga_pasang || 0)],
-    ["Garansi Pasang 1", item.garansi_hari ? `${item.garansi_hari} hari` : "-"],
-    ["Harga Pasang 2", rupiah(item.harga_pasang2 || 0)],
-    ["Garansi Pasang 2", item.garansi_hari2 ? `${item.garansi_hari2} hari` : "-"],
-  ];
-
-  return React.createElement("div", { className: "p-4 md:p-6" },
-    React.createElement("div", { className:"flex items-center gap-3 mb-4" },
-      React.createElement("button", { onClick:onBack, className:"rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold" }, "← Kembali"),
-      React.createElement("h1", { className:"text-xl font-extrabold text-stone-900" }, "Detail Item")
+  return React.createElement("div",{className:"p-4 md:p-6 max-w-6xl mx-auto"},
+    React.createElement("div",{className:"flex items-center gap-3 mb-4"},
+      React.createElement("button",{onClick:onBack,className:"rounded-xl border border-stone-300 bg-white px-4 py-2 font-bold"},"← Kembali"),
+      React.createElement("h1",{className:"text-xl font-extrabold text-stone-900"},"Detail Item")
     ),
-    React.createElement("div", { className: "space-y-4 pb-24" },
-      React.createElement("div", { className: "bg-white rounded-2xl border border-stone-200 overflow-hidden" },
-        item.gambar
-          ? React.createElement("div",{className:"bg-stone-100 flex items-center justify-center p-4"},
-              React.createElement("img",{src:item.gambar,alt:item.nama,className:"max-h-72 w-auto object-contain rounded-xl"}))
-          : React.createElement("div",{className:"h-40 bg-stone-100 flex items-center justify-center text-stone-400 font-semibold"},"Belum ada foto"),
-        React.createElement("div",{className:"p-5"},
-          React.createElement("div",{className:"flex items-start justify-between gap-3"},
-            React.createElement("div",null,
-              React.createElement("p",{className:"text-xs font-bold uppercase tracking-wider text-stone-400"},"ITEM HASIL SCAN"),
-              React.createElement("h2",{className:"text-xl font-extrabold text-stone-900 mt-1"},item.nama),
-              React.createElement("p",{className:"text-sm text-stone-500 mt-1"},item.barcode ? `#${item.barcode}` : "Tanpa barcode")
-            ),
-            React.createElement("span",{className:`px-3 py-1 rounded-full text-xs font-bold ${item.aktif===false?"bg-rose-100 text-rose-700":"bg-emerald-100 text-emerald-700"}`},item.aktif===false?"NONAKTIF":"AKTIF")
+    React.createElement("div",{className:"rounded-3xl bg-white border border-stone-200 overflow-hidden"},
+      React.createElement("div",{className:"grid md:grid-cols-[300px_1fr] items-center"},
+        React.createElement("div",{className:"bg-stone-100 p-5 flex items-center justify-center min-h-[250px]"},
+          item.gambar?React.createElement("img",{src:item.gambar,alt:item.nama,className:"max-h-64 max-w-full object-contain rounded-2xl"}):
+          React.createElement("span",{className:"text-stone-400 font-semibold"},"Belum ada foto")
+        ),
+        React.createElement("div",{className:"p-6 md:p-8"},
+          React.createElement("p",{className:"text-xs font-bold uppercase tracking-[0.18em] text-stone-400"},"HASIL SCAN BARCODE"),
+          React.createElement("h2",{className:"mt-2 text-2xl md:text-3xl font-black leading-tight text-stone-900"},item.nama),
+          React.createElement("div",{className:"mt-5 inline-flex items-center gap-3 rounded-2xl bg-emerald-50 border border-emerald-200 px-5 py-3"},
+            React.createElement("span",{className:"text-sm font-bold text-emerald-700"},"STOK"),
+            React.createElement("span",{className:"text-2xl font-black text-emerald-800"},`${item.stok ?? 0} ${item.satuan||"pcs"}`)
           )
         )
-      ),
-      React.createElement("div",{className:"grid md:grid-cols-2 gap-4"},
-        React.createElement("div",{className:"bg-white rounded-2xl border border-stone-200 p-5"},
-          React.createElement("h3",{className:"font-bold text-stone-900 mb-3"},"Informasi Item"),
-          ...info.map(([label,value])=>React.createElement("div",{key:label,className:"flex justify-between gap-4 py-2.5 border-b border-stone-100 last:border-0"},
-            React.createElement("span",{className:"text-sm text-stone-500"},label),
-            React.createElement("span",{className:"text-sm font-semibold text-stone-900 text-right"},String(value))
-          ))
-        ),
-        React.createElement("div",{className:"bg-white rounded-2xl border border-stone-200 p-5"},
-          React.createElement("h3",{className:"font-bold text-stone-900 mb-3"},"Harga & Garansi"),
-          ...price.map(([label,value],n)=>React.createElement("div",{key:label,className:"flex justify-between gap-4 py-2.5 border-b border-stone-100 last:border-0"},
-            React.createElement("span",{className:"text-sm text-stone-500"},label),
-            React.createElement("span",{className:`text-sm font-bold text-right ${n===1?"text-blue-700":"text-stone-900"}`},String(value))
-          ))
-        )
-      ),
-      React.createElement("div",{className:"flex flex-wrap gap-2"},
-        React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[190px] rounded-xl px-4 py-3 font-bold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
-        React.createElement("button",{onClick:()=>ctx.pushScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-xl border border-stone-300 bg-white px-4 py-3 font-bold text-stone-700"},"Edit Item"),
-        React.createElement("button",{onClick:onBack,className:"rounded-xl border border-stone-300 bg-white px-4 py-3 font-bold text-stone-700"},"Tutup")
       )
+    ),
+    React.createElement("div",{className:"mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3"},
+      priceCard("Harga Modal / Beli",rupiah(item.harga_beli||0)),
+      priceCard("Harga Eceran",rupiah(item.harga_eceran||0)),
+      priceCard("Harga Grosir",rupiah(item.harga_grosir||item.harga_eceran||0)),
+      priceCard("Harga Pasang 1",rupiah(item.harga_pasang||0),item.garansi_hari?`Garansi ${item.garansi_hari} hari`:"Garansi -"),
+      priceCard("Harga Pasang 2",rupiah(item.harga_pasang2||0),item.garansi_hari2?`Garansi ${item.garansi_hari2} hari`:"Garansi -")
+    ),
+    React.createElement("div",{className:"mt-5 flex flex-wrap gap-3"},
+      React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[220px] rounded-2xl px-5 py-4 text-base font-extrabold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
+      React.createElement("button",{onClick:()=>ctx.pushScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Edit Item"),
+      React.createElement("button",{onClick:onBack,className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Tutup")
     )
   );
 }
