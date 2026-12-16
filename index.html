@@ -1354,7 +1354,14 @@ function ItemScanDetailScreen({ ctx, onBack, itemId }) {
     ),
     React.createElement("div",{className:"mt-5 flex flex-wrap gap-3"},
       React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[220px] rounded-2xl px-5 py-4 text-base font-extrabold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
-      React.createElement("button",{onClick:()=>ctx.setScreen({name:"item-form",item,defaultJenis:item.jenis}),className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Edit Item"),
+      React.createElement("button",{onClick:()=>{
+        const target={name:"item-form",item,defaultJenis:item.jenis};
+        if(ctx.data.security?.lock_item_menu && ctx.data.security?.pin && !ctx.itemUnlocked){
+          ctx.setScreen({name:"pin-gate",target});
+        }else{
+          ctx.setScreen(target);
+        }
+      },className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Edit Item"),
       React.createElement("button",{onClick:onBack,className:"rounded-2xl border border-stone-300 bg-white px-5 py-4 font-bold text-stone-700"},"Tutup")
     )
   );
