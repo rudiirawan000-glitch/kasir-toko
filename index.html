@@ -930,7 +930,7 @@ function ScreenRouter({ screen, ctx }) {
   if (screen.name === "item-scan-detail") return /* @__PURE__ */ React.createElement(ItemScanDetailScreen, { ctx, onBack: back, itemId: screen.itemId });
   if (screen.name === "item-list") return /* @__PURE__ */ React.createElement(ItemListScreen, { ctx, onBack: back, pickMode: screen.pickMode });
   if (screen.name === "stok-menipis") return /* @__PURE__ */ React.createElement(StokMenipisScreen, { ctx, onBack: back });
-  if (screen.name === "item-form") return /* @__PURE__ */ React.createElement(ItemFormScreen, { ctx, onBack: back, item: screen.item, defaultJenis: screen.defaultJenis });
+  if (screen.name === "item-form") return /* @__PURE__ */ React.createElement(ItemFormScreen, { ctx, onBack: back, item: screen.item, defaultJenis: screen.defaultJenis, returnToScanDetail: screen.returnToScanDetail });
   if (screen.name === "checkout") return /* @__PURE__ */ React.createElement(CheckoutScreen, { ctx, onBack: back });
   if (screen.name === "trx-detail" && screen.trx.service_payment) return React.createElement(ServicePaymentReceipt, {ctx, onBack:back, trx:screen.trx});
   if (screen.name === "trx-detail") return /* @__PURE__ */ React.createElement(TrxDetailScreen, { ctx, onBack: back, trx: screen.trx });
@@ -1355,7 +1355,7 @@ function ItemScanDetailScreen({ ctx, onBack, itemId }) {
     React.createElement("div",{className:"mt-5 flex flex-wrap gap-3"},
       React.createElement("button",{onClick:addToTransaction,className:"flex-1 min-w-[220px] rounded-2xl px-5 py-4 text-base font-extrabold text-white",style:{background:BRAND.bg}},"Masukkan ke Transaksi"),
       React.createElement("button",{onClick:()=>{
-        const target={name:"item-form",item,defaultJenis:item.jenis};
+        const target={name:"item-form",item,defaultJenis:item.jenis,returnToScanDetail:true};
         if(ctx.data.security?.lock_item_menu && ctx.data.security?.pin && !ctx.itemUnlocked){
           ctx.setScreen({name:"pin-gate",target});
         }else{
@@ -1367,7 +1367,7 @@ function ItemScanDetailScreen({ ctx, onBack, itemId }) {
   );
 }
 
-function ItemFormScreen({ ctx, onBack, item, defaultJenis }) {
+function ItemFormScreen({ ctx, onBack, item, defaultJenis, returnToScanDetail = false }) {
   const { update, notify, setItemUnlocked, data } = ctx;
   const draftKey='kasir:item-draft:'+ctx.userId+':'+(item?.id||('new-'+(defaultJenis||'barang')));
   const initialDraftRef=React.useRef(readItemDraft(draftKey));
@@ -1448,7 +1448,12 @@ function ItemFormScreen({ ctx, onBack, item, defaultJenis }) {
     try {localStorage.removeItem(draftKey);sessionStorage.removeItem("kasir:item-route:"+ctx.userId);}catch(e){}
     draftPhotoStore("delete",draftKey).catch(()=>{});
     notify(item ? "Item diperbarui" : "Item ditambahkan");
-    exitMenu();
+    if (returnToScanDetail && item) {
+      if (data.security.lock_item_menu) setItemUnlocked(false);
+      ctx.setScreen({ name: "item-scan-detail", itemId: payload.id });
+    } else {
+      exitMenu();
+    }
     } catch(e) { notify("Item belum tersimpan: "+(e.message||"periksa koneksi")+". Draf tetap tersedia."); } finally {setSaving(false);}
   };
   const del = () => {
