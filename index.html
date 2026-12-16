@@ -759,6 +759,89 @@ function KasirApp() {
     setItemUnlocked(false);
     historyInitRef.current = false;
   };
+
+  // HN82 - Scanner USB global.
+  // Scanner keyboard-wedge dapat dipakai langsung dari Beranda tanpa membuka menu Transaksi.
+  // Input biasa/textarea/select tidak dicegat supaya mengetik manual tetap aman.
+  const usbScanBufferRef = React.useRef("");
+  const usbScanLastRef = React.useRef(0);
+  useEffect(() => {
+    if (!session?.user || !data) return;
+    const onUsbScannerKey = (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const el = e.target;
+      const tag = String(el?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || el?.isContentEditable) return;
+
+      const now = Date.now();
+      if (now - usbScanLastRef.current > 120) usbScanBufferRef.current = "";
+      usbScanLastRef.current = now;
+
+      if (e.key === "Enter") {
+        const code = usbScanBufferRef.current.trim();
+        usbScanBufferRef.current = "";
+        if (!code || code.length < 3) return;
+
+        const item = (data.barang || []).find(b =>
+          String(b.barcode || "").trim() &&
+          String(b.barcode).trim().toLowerCase() === code.toLowerCase()
+        );
+        if (!item) {
+          notify(`Barcode "${code}" tidak ditemukan`);
+          return;
+        }
+        if (item.aktif === false) {
+          notify(`${item.nama} tidak aktif`);
+          return;
+        }
+
+        const existingQty = cart.filter(c => c.barang_id === item.id)
+          .reduce((sum, c) => sum + Number(c.qty || 0), 0);
+        if (item.jenis === "barang" && item.stok != null &&
+            (Number(item.stok) <= 0 || existingQty >= Number(item.stok))) {
+          notify(`Stok ${item.nama} sudah habis`);
+          return;
+        }
+
+        const selectedPelanggan = (data.pelanggan || []).find(p => p.id === cartMeta.pelanggan_id);
+        const mode = selectedPelanggan?.tipe === "tuser" &&
+          item.harga_grosir && item.harga_grosir !== item.harga_eceran ? "grosir" : "eceran";
+
+        setCart(prev => {
+          const idx = prev.findIndex(c => c.barang_id === item.id && c.mode === mode);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = { ...next[idx], qty: Number(next[idx].qty || 0) + 1 };
+            return next;
+          }
+          return [...prev, {
+            barang_id: item.id, nama: item.nama, satuan: item.satuan, jenis: item.jenis,
+            harga_eceran: item.harga_eceran,
+            harga_grosir: item.harga_grosir || item.harga_eceran,
+            harga_pasang: item.harga_pasang || 0,
+            garansi_hari: item.garansi_hari || "",
+            harga_pasang2: item.harga_pasang2 || 0,
+            garansi_hari2: item.garansi_hari2 || "",
+            mode, qty: 1
+          }];
+        });
+
+        // Langsung tampilkan halaman transaksi dan info barang yang baru discan.
+        screenStackRef.current = [];
+        setScreen(null);
+        setTab("pos");
+        notify(`${item.nama} ditambahkan`);
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key.length === 1) usbScanBufferRef.current += e.key;
+    };
+
+    window.addEventListener("keydown", onUsbScannerKey, true);
+    return () => window.removeEventListener("keydown", onUsbScannerKey, true);
+  }, [session?.user?.id, data, cart, cartMeta.pelanggan_id]);
+
   if (session === void 0) {
     return /* @__PURE__ */ React.createElement("div", { className: "h-full w-full flex items-center justify-center", style: { background: BRAND.cream } }, /* @__PURE__ */ React.createElement("div", { className: "text-center" }, /* @__PURE__ */ React.createElement("div", { className: "w-10 h-10 border-4 border-stone-200 rounded-full animate-spin mx-auto mb-3", style: { borderTopColor: BRAND.bg } }), /* @__PURE__ */ React.createElement("p", { className: "text-stone-400 text-sm" }, "Memuat...")));
   }
@@ -2107,7 +2190,7 @@ function ServisHpDetailScreen({ctx,onBack,trxId}) {
  return h('div',{className:'pb-8'},h(TopBar,{title:service?'Servis #'+service.service_number:'Detail Servis',onBack:busy?undefined:onBack}),h('div',{className:'p-4 max-w-3xl mx-auto space-y-4'},loading&&h('p',null,'Memuat tagihan terbaru...'),error&&h('p',{role:'alert',className:'p-4 bg-rose-50 text-rose-700 rounded-xl'},error),!loading&&service&&h(React.Fragment,null,
  h('div',{className:'bg-white border rounded-2xl p-5 space-y-2'},h('h2',{className:'font-bold text-lg'},service.customer_name||'Umum'),h('p',null,[service.device_brand,service.device_model].filter(Boolean).join(' ')),h('p',null,service.complaint||''),h('p',null,'Status servis: '+(SERVIS_STATUS_LABEL[service.status]||service.status||'-')),h('p',null,'Teknisi: '+(service.technician_name||'-')),h('p',null,'No. HP: '+(service.customer_phone||'-')),service.imei_1&&h('p',null,'IMEI: '+service.imei_1),h('p',null,'Estimasi: '+rupiah(service.estimated_cost||0)),h('p',null,'Total biaya: '+rupiah(service.total_cost)),h('p',null,'DP pada aplikasi Servis HP: '+rupiah(service.down_payment||0)),balance&&h('p',null,'Pembayaran tambahan di kasir: '+rupiah(balance.paid)),balance&&h('p',{className:'font-bold text-xl'},'Sisa tagihan di kasir: '+rupiah(balance.remaining)),balance&&h('p',{className:balance.remaining===0?'text-emerald-700 font-bold':'text-amber-700 font-bold'},balance.remaining===0?'Lunas di kasir':'DP / belum lunas'),balanceError&&h('p',{role:'alert',className:'text-rose-700'},balanceError)),
  h('p',{className:'p-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-sm'},'Pembayaran disinkronkan ke Servis HP. Saldo diperiksa ulang oleh server. Jika koneksi terputus, ulangi permintaan yang sama. Laba belum dihitung karena biaya modal servis belum tersedia.'),
- h('section',{className:'bg-white border rounded-2xl p-5 space-y-3'},h('h2',{className:'font-bold'},pending?'Pembayaran menunggu konfirmasi':'Catat cicilan / pelunasan'),pending&&h('p',{className:'text-sm text-amber-800'},'Ada pembayaran yang belum dipastikan hasilnya. Periksa atau ulangi permintaan yang sama agar tidak tercatat dua kali.'),h('label',{htmlFor:'service-pay-amount',className:'block text-sm'},'Dibayar sekarang (Rp)'),h('input',{id:'service-pay-amount',type:'number',min:1,value:amount,disabled:busy||!!pending,onChange:e=>setAmount(e.target.value),className:'border rounded-xl p-3 w-full'}),h('label',{htmlFor:'service-pay-method',className:'block text-sm'},'Metode pembayaran'),h('select',{id:'service-pay-method',value:String(method),disabled:busy||!!pending,onChange:e=>{const m=(ctx.data.metode_bayar||[]).find(m=>String(m.id)===e.target.value);setMethod(m?.id??'');},className:'border rounded-xl p-3 w-full'},h('option',{value:''},'Pilih metode'),(ctx.data.metode_bayar||[]).map(m=>h('option',{key:m.id,value:String(m.id)},m.nama))),h('button',{onClick:submit,disabled:busy||(!pending&&(!balance||balance.remaining<=0||!ctx.data.metode_bayar?.length)),className:'bg-blue-700 text-white rounded-xl px-5 py-3 font-bold disabled:opacity-40'},busy?'Memastikan pembayaran...':pending?'Periksa / ulangi pembayaran yang sama':'Simpan pembayaran'),h('button',{onClick:load,disabled:busy,className:'border rounded-xl px-4 py-3 ml-2'},'Refresh')),
+ h('section',{className:'bg-white border rounded-2xl p-5 space-y-3'},h('h2',{className:'font-bold'},pending?'Pembayaran menunggu konfirmasi':'Catat cicilan / pelunasan'),pending&&h('p',{className:'text-sm text-amber-800'},'Ada pembayaran yang belum dipastikan hasilnya. Periksa atau ulangi permintaan yang sama agar tidak tercatat dua kali.'),h('label',{htmlFor:'service-pay-amount',className:'block text-sm'},'Dibayar sekarang (Rp)'),h('input',{id:'service-pay-amount',type:'text',inputMode:'numeric',value:amount?Number(String(amount).replace(/\D/g,'')||0).toLocaleString('id-ID'):'',disabled:busy||!!pending,onChange:e=>setAmount(e.target.value.replace(/\D/g,'')),placeholder:'0',className:'border rounded-xl p-3 w-full'}),h('label',{htmlFor:'service-pay-method',className:'block text-sm'},'Metode pembayaran'),h('select',{id:'service-pay-method',value:String(method),disabled:busy||!!pending,onChange:e=>{const m=(ctx.data.metode_bayar||[]).find(m=>String(m.id)===e.target.value);setMethod(m?.id??'');},className:'border rounded-xl p-3 w-full'},h('option',{value:''},'Pilih metode'),(ctx.data.metode_bayar||[]).map(m=>h('option',{key:m.id,value:String(m.id)},m.nama))),h('button',{onClick:submit,disabled:busy||(!pending&&(!balance||balance.remaining<=0||!ctx.data.metode_bayar?.length)),className:'bg-blue-700 text-white rounded-xl px-5 py-3 font-bold disabled:opacity-40'},busy?'Memastikan pembayaran...':pending?'Periksa / ulangi pembayaran yang sama':'Simpan pembayaran'),h('button',{onClick:load,disabled:busy,className:'border rounded-xl px-4 py-3 ml-2'},'Refresh')),
  h('section',{className:'bg-white border rounded-2xl p-5'},h('h2',{className:'font-bold mb-3'},'Riwayat pembayaran kasir'),!rows.length&&h('p',{className:'text-sm text-stone-500'},'Belum ada pembayaran servis versi baru.'),rows.map(t=>h('button',{key:t.id,onClick:()=>ctx.setScreen({name:'trx-detail',trx:t}),className:'w-full text-left border-b py-3'},h('p',{className:'font-semibold'},rupiah(t.bayar)+' · '+(servicePaymentStatus(t)?'Lunas di kasir':'Cicilan')),h('p',{className:'text-xs text-stone-500'},fmtDate(t.tanggal))))))));
 }
 
